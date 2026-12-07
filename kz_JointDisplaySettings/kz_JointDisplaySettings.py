@@ -10,12 +10,17 @@ MayaVer Maya2020.4
 2023/07/29 kazinos 選択されているjointのTRS値を桁数を指定して表示する機能の実装
 2024/02/25 kazinos Bom(U+FEFF)の削除
 2026/08/13 kazinos Joint Draw Styleの設定機能の実装
+2026/12/08 kazinos ワイヤーフレームカラーを用いたJoint Color設定機能の実装
+
+todo:
+    ワイヤーフレームカラーのレイアウトの見直しと動作確認　メソッドの切り分け確認
 
 issue:
 outlinerColor count変更時のWindowリサイズ処理
 outlinerColor 実行後、描画更新処理の実装
 
 """
+
 from maya import cmds
 from maya.common.ui import LayoutManager
 
@@ -45,7 +50,7 @@ def JDS_setJointTRS():
 def JDS_showAxis(target=[], setBool=False):
     # エラー回避処理
     if not target:
-        cmds.inViewMessage(amg='<hl>Please select joint</hl>', fts=20, pos='midCenter', fade=True)
+        cmds.inViewMessage(amg="<hl>Please select joint</hl>", fts=20, pos="midCenter", fade=True)
     # 設定
     for jnt in target:
         cmds.setAttr("{}.displayLocalAxis".format(jnt), setBool)
@@ -54,7 +59,7 @@ def JDS_showAxis(target=[], setBool=False):
 def JDS_showJointLabel(target=[], setBool=False):
     # エラー回避処理
     if not target:
-        cmds.inViewMessage(amg='<hl>Please select joint</hl>', fts=20, pos='midCenter', fade=True)
+        cmds.inViewMessage(amg="<hl>Please select joint</hl>", fts=20, pos="midCenter", fade=True)
     # 設定
     for jnt in target:
         cmds.setAttr("{}.drawLabel".format(jnt), setBool)
@@ -63,7 +68,7 @@ def JDS_showJointLabel(target=[], setBool=False):
 def JDS_setJointColor(target=[], rgb=[0, 0, 0], setBool=False):
     # エラー回避処理
     if not target:
-        cmds.inViewMessage(amg='<hl>Please select joint</hl>', fts=20, pos='midCenter', fade=True)
+        cmds.inViewMessage(amg="<hl>Please select joint</hl>", fts=20, pos="midCenter", fade=True)
     # リセット処理
     if not setBool:
         for jnt in target:
@@ -86,7 +91,7 @@ def JDS_setJointColor(target=[], rgb=[0, 0, 0], setBool=False):
 def JDS_setJointRadius(target=[], setValue=0.5):
     # エラー回避処理
     if not target:
-        cmds.inViewMessage(amg='<hl>Please select joint</hl>', fts=20, pos='midCenter', fade=True)
+        cmds.inViewMessage(amg="<hl>Please select joint</hl>", fts=20, pos="midCenter", fade=True)
     # 設定
     for jnt in target:
         cmds.setAttr("{}.radius".format(jnt), setValue)
@@ -95,7 +100,7 @@ def JDS_setJointRadius(target=[], setValue=0.5):
 def JDS_setJointDrawStyle(target=[], setValue=0):
     # エラー回避処理
     if not target:
-        cmds.inViewMessage(amg='<hl>Please select joint</hl>', fts=20, pos='midCenter', fade=True)
+        cmds.inViewMessage(amg="<hl>Please select joint</hl>", fts=20, pos="midCenter", fade=True)
     # 設定
     for jnt in target:
         cmds.setAttr("{}.drawStyle".format(jnt), setValue)
@@ -121,7 +126,7 @@ def JDS_setJointOutlinerColor(setBool=False):
         if tex == "":
             continue
         for jnt in jnts:
-            if ("{}".format(tex) in jnt):
+            if "{}".format(tex) in jnt:
                 cmds.setAttr("{}.useOutlinerColor".format(jnt), True)
                 cmds.setAttr("{}.outlinerColorR".format(jnt), col[0])
                 cmds.setAttr("{}.outlinerColorG".format(jnt), col[1])
@@ -157,8 +162,7 @@ def JDS_makeOutlinerUI():
         for i in range(arrayCount):
             if not cmds.textField("JDS_findName_{}".format(i), ex=True):
                 break
-            outlinerInfoList.append([cmds.textField("JDS_findName_{}".format(i), q=True, text=True),
-                                    cmds.colorSliderGrp("JDS_olColor_{}".format(i), q=True, rgb=True)])
+            outlinerInfoList.append([cmds.textField("JDS_findName_{}".format(i), q=True, text=True), cmds.colorSliderGrp("JDS_olColor_{}".format(i), q=True, rgb=True)])
         # 消す
         cmds.deleteUI("JDS_outlinerUILayout", lay=True)
 
@@ -181,9 +185,21 @@ def JDS_makeOutlinerUI():
     return cmds.columnLayout("JDS_outlinerUILayout", q=True)
 
 
+def JDS_getDefaultPalletColor():
+    colors = []
+    for i in range(1, 9):
+        colorName = "userDefined{}".format(i)
+        rgb = cmds.displayRGBColor(colorName, query=True)
+        colors.append(rgb)
+    return colors
+
+
+def JDS_setJointColorFromWireframeColor(targetJoint=[], colorIndex=0):
+    cmds.color(targetJoint, ud=colorIndex + 1)
+
+
 def JDS_makeUI():
-    """mainUI
-    """
+    """mainUI"""
     winName = "kz_JointDisplaySettings"
     btn_w = 120
 
@@ -192,17 +208,15 @@ def JDS_makeUI():
         cmds.deleteUI(winName)
 
     # Window作成
-    window = cmds.window(winName, title=u"kz_JointDisplaySettings", sizeable=True,
-                         maximizeButton=False, minimizeButton=False)
+    window = cmds.window(winName, title="kz_JointDisplaySettings", sizeable=True, maximizeButton=False, minimizeButton=False)
     # レイアウト
     with LayoutManager(cmds.columnLayout(adjustableColumn=True)):
-        cmds.text(u"Joint display settings")
+        cmds.text("Joint display settings")
         trsTitle_w = 80
         trsFloatFld_w = 80
         with LayoutManager(cmds.rowLayout(nc=8, adj=8)):
             cmds.text("unit", w=trsTitle_w)
-            cmds.intField("unitNum", w=trsFloatFld_w, v=3,
-                          cc=lambda *args: JDS_setJointTRS())
+            cmds.intField("unitNum", w=trsFloatFld_w, v=3, cc=lambda *args: JDS_setJointTRS())
 
         with LayoutManager(cmds.rowLayout(nc=8, adj=8)):
             cmds.text("Translate", w=trsTitle_w)
@@ -233,8 +247,7 @@ def JDS_makeUI():
             cmds.text("")
 
         # 軸の表示・非表示
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout2", l=u"Axis Display", cll=True, cl=False, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout2"))):
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout2", l="Axis Display", cll=True, cl=False, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout2"))):
             with LayoutManager(cmds.rowLayout(nc=3, adj=3)):
                 cmds.button(l="Select ON", w=btn_w, c=lambda *args: JDS_showAxis(cmds.ls(sl=True, typ="joint"), True))
                 cmds.button(l="Select OFF", w=btn_w, c=lambda *args: JDS_showAxis(cmds.ls(sl=True, typ="joint"), False))
@@ -249,8 +262,7 @@ def JDS_makeUI():
                 cmds.text(l="")  # 調整用
 
         # labelの表示・非表示
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout1", l=u"Label Display", cll=True, cl=True, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout1"))):
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout1", l="Label Display", cll=True, cl=True, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout1"))):
             with LayoutManager(cmds.rowLayout(nc=3, adj=3)):
                 cmds.button(l="Select ON", w=btn_w, c=lambda *args: JDS_showJointLabel(cmds.ls(sl=True, typ="joint"), True))
                 cmds.button(l="Select OFF", w=btn_w, c=lambda *args: JDS_showJointLabel(cmds.ls(sl=True, typ="joint"), False))
@@ -265,59 +277,62 @@ def JDS_makeUI():
                 cmds.text(l="")  # 調整用
 
         # jointRadiusの設定
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout3", l=u"Joint Radius", cll=True, cl=True, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout3"))):
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout3", l="Joint Radius", cll=True, cl=True, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout3"))):
             with LayoutManager(cmds.rowLayout(nc=1, adj=1)):
                 cmds.floatField("JDS_radiusfloat", value=0.5)
             with LayoutManager(cmds.rowLayout(nc=4, adj=4)):
-                cmds.button(l="Select", w=btn_w * 0.66,
-                            c=lambda *args: JDS_setJointRadius(cmds.ls(sl=True, type="joint"),cmds.floatField("JDS_radiusfloat", q=True, value=True)))
-                cmds.button(l="Hierarchy", w=btn_w * 0.66,
-                            c=lambda *args: JDS_setJointRadius(cmds.ls(sl=True, dag=True, type="joint"),cmds.floatField("JDS_radiusfloat", q=True, value=True)))
-                cmds.button(l="ALL", w=btn_w * 0.66,
-                            c=lambda *args: JDS_setJointRadius(cmds.ls(type="joint"),cmds.floatField("JDS_radiusfloat", q=True, value=True)))
+                cmds.button(l="Select", w=btn_w * 0.66, c=lambda *args: JDS_setJointRadius(cmds.ls(sl=True, type="joint"), cmds.floatField("JDS_radiusfloat", q=True, value=True)))
+                cmds.button(l="Hierarchy", w=btn_w * 0.66, c=lambda *args: JDS_setJointRadius(cmds.ls(sl=True, dag=True, type="joint"), cmds.floatField("JDS_radiusfloat", q=True, value=True)))
+                cmds.button(l="ALL", w=btn_w * 0.66, c=lambda *args: JDS_setJointRadius(cmds.ls(type="joint"), cmds.floatField("JDS_radiusfloat", q=True, value=True)))
                 cmds.text(l="")  # 調整用
 
         # DrawStyleの設定
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout6", l=u"Joint Draw Style", cll=True, cl=True, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout6"))):
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout6", l="Joint Draw Style", cll=True, cl=True, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout6"))):
             with LayoutManager(cmds.rowLayout(nc=6, adj=6)):
-                cmds.text(l="select", al="left", w=btn_w/2)
-                cmds.button(l="Bone",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 0))
-                cmds.button(l="Joint", w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 3))
-                cmds.button(l="Box",   w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 1))
-                cmds.button(l="None",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 2))
+                cmds.text(l="select", al="left", w=btn_w / 2)
+                cmds.button(l="Bone", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 0))
+                cmds.button(l="Joint", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 3))
+                cmds.button(l="Box", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 1))
+                cmds.button(l="None", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, typ="joint"), 2))
                 cmds.text(l="")  # 調整用
             with LayoutManager(cmds.rowLayout(nc=6, adj=6)):
-                cmds.text(l="Hierarchy", al="left", w=btn_w/2)
-                cmds.button(l="Bone",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 0))
-                cmds.button(l="Joint", w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 3))
-                cmds.button(l="Box",   w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 1))
-                cmds.button(l="None",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 2))
+                cmds.text(l="Hierarchy", al="left", w=btn_w / 2)
+                cmds.button(l="Bone", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 0))
+                cmds.button(l="Joint", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 3))
+                cmds.button(l="Box", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 1))
+                cmds.button(l="None", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(sl=True, dag=True, typ="joint"), 2))
                 cmds.text(l="")  # 調整用 dag=True,
             with LayoutManager(cmds.rowLayout(nc=6, adj=6)):
-                cmds.text(l="All", al="left", w=btn_w/2)
-                cmds.button(l="Bone",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 0))
-                cmds.button(l="Joint", w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 3))
-                cmds.button(l="Box",   w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 1))
-                cmds.button(l="None",  w=btn_w/2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 2))
+                cmds.text(l="All", al="left", w=btn_w / 2)
+                cmds.button(l="Bone", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 0))
+                cmds.button(l="Joint", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 3))
+                cmds.button(l="Box", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 1))
+                cmds.button(l="None", w=btn_w / 2, c=lambda *args: JDS_setJointDrawStyle(cmds.ls(typ="joint"), 2))
                 cmds.text(l="")  # 調整用
 
         # jointColorの設定
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout4", l=u"Joint Color", cll=True, cl=True, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout4"))):
-            with LayoutManager(cmds.rowLayout(nc=1, adj=1)):
-                cmds.colorSliderGrp("JDS_jointColor", rgb=(0, 0, 0))
-            with LayoutManager(cmds.rowLayout(nc=4, adj=4)):
-                cmds.button(l="Set", w=btn_w * 0.66,
-                            c=lambda *args: JDS_setJointColor(cmds.ls(sl=True, type="joint"),cmds.colorSliderGrp("JDS_jointColor", q=True, rgb=True),setBool=True))
-                cmds.button(l="Reset", w=btn_w * 0.66, c=lambda *args: JDS_setJointColor(cmds.ls(sl=True, dag=True, type="joint"),setBool=False))
-                cmds.button(l="ALL Reset", w=btn_w * 0.66, c=lambda *args: JDS_setJointColor(cmds.ls(type="joint"),setBool=False))
-                cmds.text(l="")  # 調整用
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout4", l="Joint Color", cll=True, cl=True, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout4"))):
+            with LayoutManager(cmds.tabLayout()) as jointColorTab:
+                with LayoutManager(cmds.columnLayout(adj=1)) as tab01:
+                    with LayoutManager(cmds.rowLayout(nc=1, adj=1)):
+                        cmds.colorSliderGrp("JDS_jointColor", rgb=(0, 0, 0))
+                    with LayoutManager(cmds.rowLayout(nc=4, adj=4)):
+                        cmds.button(l="Set", w=btn_w * 0.66, c=lambda *args: JDS_setJointColor(cmds.ls(sl=True, type="joint"), cmds.colorSliderGrp("JDS_jointColor", q=True, rgb=True), setBool=True))
+                        cmds.button(l="Reset", w=btn_w * 0.66, c=lambda *args: JDS_setJointColor(cmds.ls(sl=True, dag=True, type="joint"), setBool=False))
+                        cmds.button(l="ALL Reset", w=btn_w * 0.66, c=lambda *args: JDS_setJointColor(cmds.ls(type="joint"), setBool=False))
+                        cmds.text(l="")  # 調整用
+                # ワイヤーフレームカラー用レイアウト
+                with LayoutManager(cmds.frameLayout(labelVisible=0)) as tab02:
+                    colors = JDS_getDefaultPalletColor()
+                    cmds.palettePort("JDS_Palette", dimensions=(8, 1))
+                    for i, rgb in enumerate(colors):
+                        # select cell #30
+                        cmds.palettePort("JDS_Palette",edit=True,rgb=(i, *rgb),
+                                            cc=lambda *args: JDS_setJointColorFromWireframeColor(targetJoint=cmds.ls(sl=True, type="joint"), colorIndex=cmds.palettePort("JDS_Palette", q=True, setCurCell=True)),)
+            cmds.tabLayout(jointColorTab, edit=True, tabLabel=((tab01, "override"), (tab02, "Wireframe color")))
 
         # outlinerColorの設定
-        with LayoutManager(cmds.frameLayout("JDS_FrameLayout5", l=u"Joint Outliner Color", cll=True, cl=True, mw=20,
-                                            cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout5"))):
+        with LayoutManager(cmds.frameLayout("JDS_FrameLayout5", l="Joint Outliner Color", cll=True, cl=True, mw=20, cc=lambda *args: resizeUIHight(winName, "JDS_FrameLayout5"))):
             with LayoutManager(cmds.rowLayout(nc=2, adj=2)):
                 cmds.text("Count:")
                 cmds.intField("JDScolorCount", value=4, cc=lambda *args: JDS_makeOutlinerUI())
@@ -336,8 +351,7 @@ def JDS_makeUI():
     # ジョイントの選択変更イベントを登録
     script_job_id = cmds.scriptJob(event=["SelectionChanged", JDS_setJointTRS], parent="MayaWindow")
 
-    cmds.window(winName, e=True, widthHeight=(312, 136), sizeable=True,
-                cc="cmds.scriptJob(kill={})".format(script_job_id))
+    cmds.window(winName, e=True, widthHeight=(312, 136), sizeable=True, cc="cmds.scriptJob(kill={})".format(script_job_id))
 
 
 if __name__ == "__main__":
